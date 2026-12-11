@@ -1,0 +1,30 @@
+# Full local stack, $0. LLM inference never runs on AWS (no free GPU tier).
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-equity-research-agents (contact: you@example.com)}
+      DATA_DIR: /app/data
+      DB_PATH: /app/data/memory.sqlite
+      TRACE_DIR: /app/data/traces
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      ollama:
+        condition: service_started
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    # Pull once (free, local): docker compose exec ollama ollama pull qwen2.5:7b-instruct
+
+volumes:
+  ollama_data:

@@ -1,0 +1,53 @@
+# Budget note: GitHub Actions free tier gives 2,000 Linux runner min/month.
+# Each CI run below is TARGET <= 5 min; nightly eval (disabled by default) is
+# TARGET ~30 min/run and should be enabled only after measuring the budget.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint (ruff)
+        run: ruff check src tests
+      - name: Format check (ruff)
+        run: ruff format --check src tests
+      - name: Types (mypy)
+        run: mypy src/equity_agents
+      - name: Tests (offline subset; excludes network + llm markers)
+        run: pytest -q --maxfail=10
+
+  # Opt-in nightly eval; enable via workflow_dispatch with input, not on a cron,
+  # until the runner-minute budget is measured.
+  eval-nightly:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_eval == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: python -m equity_agents.eval run --suite smoke
